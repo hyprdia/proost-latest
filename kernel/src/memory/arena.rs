@@ -6,6 +6,7 @@ use core::marker::PhantomData;
 use std::collections::{HashMap, HashSet};
 
 use bumpalo::Bump;
+use derive_more::{Display, From};
 
 use super::declaration::Declaration;
 use super::level::Level;
@@ -47,13 +48,23 @@ pub struct Arena<'arena> {
     pub(super) hashcons_decls: HashSet<&'arena super::declaration::Node<'arena>>,
     pub(super) hashcons_levels: HashMap<&'arena super::level::Node<'arena>, super::level::Level<'arena>>,
 
-    named_decls: HashMap<&'arena str, Declaration<'arena>>,
-    named_terms: HashMap<&'arena str, Term<'arena>>,
+    known_decls: HashMap<Id<'arena>, Declaration<'arena>>,
+    known_terms: HashMap<Id<'arena>, Term<'arena>>,
 
     /// Hash maps used to speed up certain algorithms. See also `OnceCell`s in [`Term`]
     pub(super) mem_subst: HashMap<(Term<'arena>, Term<'arena>, usize), Term<'arena>>,
     // TODO shift hashmap (see #45)
     // requires the design of an additional is_certainly_closed predicate in terms.
+}
+
+/// An identifiant used to access or create terms in the [`Arena`]
+#[derive(Debug, Clone, Copy, From, Hash, PartialEq, Eq, Display)]
+pub enum Id<'arena> {
+    #[display(fmt = "_0")]
+    Name(&'arena str),
+
+    #[display(fmt = "_0")]
+    Num(usize),
 }
 
 /// Calls function `f` on a newly-created arena.
@@ -100,8 +111,8 @@ impl<'arena> Arena<'arena> {
             hashcons_decls: HashSet::new(),
             hashcons_levels: HashMap::new(),
 
-            named_decls: HashMap::new(),
-            named_terms: HashMap::new(),
+            known_decls: HashMap::new(),
+            known_terms: HashMap::new(),
 
             mem_subst: HashMap::new(),
         }
@@ -121,18 +132,28 @@ impl<'arena> Arena<'arena> {
         self.alloc.alloc_str(name)
     }
 
+    /// Stores an Id in the arena.
+    ///
+    /// This is typically done to ensure Ids live long enough when manipulating them.
+    pub(crate) fn store_id<'build>(&mut self, id: Id<'build>) -> Id<'arena> {
+        match id {
+            Id::Num(num) => Id::Num(num),
+            Id::Name(name) => Id::Name(self.store_name(name)),
+        }
+    }
+
     /// Binds a term to a given name.
     #[inline]
     pub fn bind(&mut self, name: &str, t: Term<'arena>) {
         let name = self.store_name(name);
-        self.named_terms.insert(name, t);
+        self.known_terms.insert(name.into(), t);
     }
 
     /// Binds a declaration to a given name.
     #[inline]
     pub fn bind_decl(&mut self, name: &str, decl: Declaration<'arena>) {
         let name = self.store_name(name);
-        self.named_decls.insert(name, decl);
+        self.known_decls.insert(name.into(), decl);
         if let Declaration(term, 0) = decl {
             self.bind(name, term);
         }
@@ -142,14 +163,45 @@ impl<'arena> Arena<'arena> {
     #[inline]
     #[must_use]
     pub fn get_binding(&self, name: &str) -> Option<Term<'arena>> {
-        self.named_terms.get(name).copied()
+        self.known_terms.get(&Id::Name(name)).copied()
     }
 
     /// Retrieves the declaration binding of a given name, if one exists.
     #[inline]
     #[must_use]
     pub fn get_binding_decl(&self, name: &str) -> Option<Declaration<'arena>> {
-        self.named_decls.get(name).copied()
+        self.known_decls.get(&Id::Name(name)).copied()
+    }
+
+    /// Binds a term to a given Id.
+    #[inline]
+    pub fn bind_with_id<'build>(&mut self, id: Id<'build>, t: Term<'arena>) {
+        let id = self.store_id(id);
+        self.known_terms.insert(id.into(), t);
+    }
+
+    /// Binds a declaration to a given Id.
+    #[inline]
+    pub fn bind_decl_with_id<'build>(&mut self, id: Id<'build>, decl: Declaration<'arena>) {
+        let id = self.store_id(id);
+        self.known_decls.insert(id.into(), decl);
+        if let Declaration(term, 0) = decl {
+            self.bind_with_id(id, term);
+        }
+    }
+
+    /// Retrieves the binding of a given Id, if one exists.
+    #[inline]
+    #[must_use]
+    pub fn get_binding_with_id<'build>(&self, id: &Id<'build>) -> Option<Term<'arena>> {
+        self.known_terms.get(id.into()).copied()
+    }
+
+    /// Retrieves the declaration binding of a given Id, if one exists.
+    #[inline]
+    #[must_use]
+    pub fn get_binding_decl_with_id<'build>(&self, id: &Id<'build>) -> Option<Declaration<'arena>> {
+        self.known_decls.get(id.into()).copied()
     }
 }
 

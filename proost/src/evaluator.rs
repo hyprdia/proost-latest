@@ -13,6 +13,7 @@ use path_absolutize::Absolutize;
 
 use crate::error::Error::{Kernel, TopLevel};
 use crate::error::{Result, ResultProcess};
+use crate::module_tree::ModuleTree;
 
 /// Type representing parser errors.
 #[derive(Clone, Debug, Display, Eq, PartialEq)]
@@ -54,11 +55,14 @@ pub struct Evaluator {
     /// The current path
     path: PathBuf,
 
+    /// Whether the evaluator should be verbose in designated contexts
+    verbose: bool,
+
     /// The set of all imported paths
     imported: HashSet<PathBuf>,
 
-    /// Whether the evaluator should be verbose in designated contexts
-    verbose: bool,
+    /// The tree containing the module inclusion information
+    modtree: ModuleTree,
 }
 
 impl<'arena> Evaluator {
@@ -66,8 +70,9 @@ impl<'arena> Evaluator {
     pub fn new(path: PathBuf, verbose: bool) -> Self {
         Self {
             path,
-            imported: HashSet::new(),
             verbose,
+            imported: HashSet::new(),
+            modtree: ModuleTree::new(),
         }
     }
 
@@ -106,7 +111,10 @@ impl<'arena> Evaluator {
         file_path: &PathBuf,
         importing: &mut Vec<PathBuf>,
     ) -> Result<'arena, 'build, ()> {
+        let name = file_path.file_name().unwrap().to_string_lossy().to_string();
+
         if self.imported.contains(file_path) {
+            self.modtree.retrieve_file_structure(name);
             return Ok(());
         }
 
@@ -125,12 +133,14 @@ impl<'arena> Evaluator {
 
         // add file to the list of files to import
         importing.push(file_path.clone());
+        self.modtree.begin_import_file_structure(name);
         // read it
         let file = read_to_string(file_path)?;
         // try to import it
         let result = self.process_file(arena, location, &file, file_path, importing);
         // remove it from the list of files to import
         let file_path = importing.pop().unwrap_or_else(|| unreachable!());
+        self.modtree.end_import_file_structure();
 
         result?;
 
@@ -198,7 +208,7 @@ impl<'arena> Evaluator {
         importing: &mut Vec<PathBuf>,
     ) -> ResultProcess<'arena, 'build> {
         match *command {
-            Command::Define((location, s), ref type_builder, ref term_builder) => {
+            Command::Define(_, (location, s), ref type_builder, ref term_builder) => {
                 if arena.get_binding(s).is_some() {
                     return Err(TopLevel(Error {
                         kind: ErrorKind::BoundVariable(s.to_owned()),
@@ -220,7 +230,8 @@ impl<'arena> Evaluator {
                 Ok(None)
             },
 
-            Command::Declaration((location, s), ref type_builder, ref decl_builder) => {
+            // TODO
+            Command::Declaration(_, (location, s), ref type_builder, ref decl_builder) => {
                 if arena.get_binding_decl(s).is_some() {
                     return Err(TopLevel(Error {
                         kind: ErrorKind::BoundVariable(s.to_owned()),
@@ -263,7 +274,7 @@ impl<'arena> Evaluator {
                 Ok(Some(term.normal_form(arena)))
             },
 
-            Command::Search(s) => Ok(arena.get_binding(s)), // TODO (see #49)
+            Command::Search(ref name) => Ok(arena.get_binding(name.last().unwrap())), // TODO (see #49)
 
             Command::Import(ref files) => files
                 .iter()
@@ -273,6 +284,21 @@ impl<'arena> Evaluator {
                     self.import_file(arena, loc, &file_path, importing)
                 })
                 .map(|_| None),
+
+            Command::BeginModule(public, ref name) => {
+                self.modtree.begin_module(name, public)?;
+                Ok(None)
+            },
+
+            Command::EndModule() => {
+                self.modtree.end_module()?;
+                Ok(None)
+            },
+
+            Command::UseModule(public, ref name) => {
+                self.modtree.use_module(name, public)?;
+                Ok(None)
+            },
         }
     }
 }
