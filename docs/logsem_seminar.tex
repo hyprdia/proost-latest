@@ -1,0 +1,584 @@
+\documentclass[aspectratio=169]{beamer}
+\title{Software-engineering overview of Proost}
+\institute[]{LogSem seminar}
+\author{Vincent Lafeychine}
+\date{March 6, 2023}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+
+\usepackage{amsmath}
+\usepackage[altpo]{backnaur}
+\usepackage{graphicx}
+
+% Beamer
+\usepackage{xcolor}
+
+\definecolor{darkgreen}{HTML}{18A100}
+\definecolor{background}{rgb}{0.95,0.95,0.92}
+\definecolor{codegreen}{rgb}{0,0.5,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codered}{rgb}{0.5,0,0.0}
+\definecolor{background1}{RGB}{248, 243, 237}
+\definecolor{foreground1}{RGB}{118, 66, 54}
+
+\setbeamercolor{palette primary}{bg=background1, fg=foreground1}
+\setbeamercolor{palette secondary}{bg=background1,fg=foreground1}
+\setbeamercolor{palette tertiary}{bg=background1,fg=foreground1}
+\setbeamercolor{palette quaternary}{bg=background1,fg=foreground1}
+\setbeamercolor{structure}{fg=foreground1}
+\setbeamercolor{section in toc}{fg=foreground1}
+\setbeamercolor{subsection in head/foot}{bg=background1,fg=foreground1}
+\setbeamercolor{alerted text}{fg=codered}
+\setbeamercolor{example text}{fg=codegreen}
+
+\usetheme{Goettingen}
+\useinnertheme{circles}
+
+\AtBeginSection[]
+{
+\begin{frame}[noframenumbering]
+\frametitle{Summary}
+\tableofcontents[sectionstyle=show/shaded, subsectionstyle=show/shaded]
+\end{frame}
+}
+
+\addtobeamertemplate{footline}{%
+  \setlength\unitlength{1ex}%
+  \begin{picture}(0,0)
+    % \put{} defines the position of the frame
+    \put(145,-5){\makebox(0,0)[bl]{
+    \includegraphics[scale=0.7]{media/logo.png}
+    }}%
+  \end{picture}%
+}{}
+
+% Listings
+\usepackage{listings, listings-rust}
+\usepackage{lstautogobble}
+
+\lstset{
+    autogobble=true,
+    showstringspaces=false,
+    basicstyle=\small\ttfamily,
+    backgroundcolor=\color{background1},
+    keywordstyle=\color{codered},
+    commentstyle=\color{codegreen},
+    showtabs=False,
+    stringstyle=\color{orange},
+    frame=single,
+    escapeinside={(*}{*)},
+    mathescape=true,
+    tabsize=4,
+    breaklines=true
+}
+
+\lstdefinelanguage{mdln}{
+    keywords={def, check, eval, Sort, Prop, Type, import, fun}
+}
+
+\begin{document}
+\beamertemplatenavigationsymbolsempty
+\maketitle
+
+\section{Overview of the project}
+
+\begin{frame}{\texttt{Proost} description}
+
+    \texttt{Proost} is a proof assistant written in \alert{Rust}, based on \alert{Calculus of Constructions}.
+
+    \vfill
+
+    \texttt{Proost} was made by four people, where each had their own speciality.
+
+    \begin{itemize}
+        \item Arthur Adjedj: Type theory
+        \item Augustin Albert: User interactions
+        \item Vincent Lafeychine: Infrastructure and testing
+        \item Lucas Tabary-Maujean: Optimisations
+    \end{itemize}
+
+\end{frame}
+
+\begin{frame}[fragile]{Features of Proost}
+
+    \texttt{Proost} is shipped with a proof language, named \texttt{Madeleine}.
+
+    \begin{lstlisting}[language=mdln]
+        def And : Prop -> Prop -> Prop :=
+           fun A B : Prop = > ( C : Prop ) -> ( A -> B -> C ) -> C
+    \end{lstlisting}
+
+    \vfill
+
+    \texttt{Proost} has already several features available.
+
+    \begin{itemize}
+        \item Universe polymorphism
+        \item Some inductive types
+        \item Intentional equality à la MLTT
+    \end{itemize}
+
+    \vfill
+
+    \texttt{Proost} can be used either as a toplevel or as a crate which provide a safe API.
+
+\end{frame}
+
+
+\section{Memory model}
+
+\begin{frame}[fragile]{Implementation of \texttt{Term} using \texttt{Box<T>}}
+
+    \texttt{Proost} is based on \alert{Calculus of constructions} (CoC).
+
+    \begin{itemize}
+        \item The term syntax: \( \bnfpn{e} \bnfpo x \bnfor P \bnfor T \bnfor \bnfpn{e} \bnfpn{e} \bnfor \lambda x: \bnfpn{e}.\bnfpn{e} \bnfor \forall x: \bnfpn{e}. \bnfpn{e} \)
+    \end{itemize}
+
+    \begin{lstlisting}[language=rust]
+        enum Term {
+            Var(DeBruijnIndex),
+            Sort(usize),
+            App(Box<Term>, Box<Term>),
+            Abs(Box<Term>, Box<Term>),
+            Prod(Box<Term>, Box<Term>),
+        }
+    \end{lstlisting}
+
+    \vfill
+
+    \alert{De Bruijn index} is used for representing terms: \lstinline[language=rust]{struct DeBruijnIndex(usize)}
+
+    \begin{itemize}
+        \item Example: \( \lambda x. (\lambda y. x ~ y) \) becomes \( \lambda. (\lambda. 2 ~ 1) \)
+    \end{itemize}
+
+\end{frame}
+
+\begin{frame}[fragile]{Pros and cons of using \texttt{Box<T>}}
+
+    Using \texttt{Box<Term>} is \alert{easy} to manipulate.
+
+    \begin{itemize}
+        \item Given \( A \), \( B \) two terms, one can write \lstinline[language=rust]{Term::App(A.clone(), B.clone())}
+    \end{itemize}
+
+    \vfill
+
+    Each call of \lstinline[language=rust]{clone()} will generate \alert{overhead}, caused by deep-copy.
+
+    \vfill
+
+    Furthermore, one can notice that there will be a lot of \alert{redundancy}.
+
+    \begin{itemize}
+        \item Example: \( \lambda x: e. e' \) where \( e \) contains many occurrences of \( x \).
+    \end{itemize}
+
+    \vfill
+
+    These flaws \alert{cannot} be resolved by lifetimes.
+
+    \begin{itemize}
+        \item Some operations, like substitution, needs to generate \alert{new} terms.
+    \end{itemize}
+
+\end{frame}
+
+\begin{frame}{Introducing the \texttt{Arena}}
+
+    \texttt{Proost} uses a \alert{memory pool}, called \texttt{Arena}, to store every term \alert{once}.
+
+    \begin{itemize}
+        \item The memory pool is provided by \texttt{Bumpalo} crate\footnote{\url{https://github.com/fitzgen/bumpalo}}.
+        \item The uniqueness of terms is ensured by a \texttt{HashMap}, attached to the \texttt{Arena}.
+        \item For each operation, the arena is \alert{borrowed}, lifting the restrictions.
+    \end{itemize}
+
+    \vfill
+
+    Test equality of terms can be done by comparing their \alert{locations in memory}.
+
+    \begin{itemize}
+        \item Hash calculation of terms can also be done using the memory location.
+    \end{itemize}
+
+    \vfill
+
+    Therefore, terms \alert{cannot} be shared across memory pools.
+
+    \begin{itemize}
+        \item As a side-effect, the arena must live \alert{as long as needed}.
+    \end{itemize}
+
+\end{frame}
+
+\begin{frame}[fragile]{Implementation of \texttt{Term} using \texttt{Arena}}
+
+    \texttt{Term} are now tied to a specific \texttt{Arena}, depending on arena's lifetime:
+
+    \begin{lstlisting}[language=rust]
+        enum Payload<'arena> {
+            Var(DeBruijnIndex),
+            Sort(usize),
+            App(Term<'arena>, Term<'arena>),
+            Abs(Term<'arena>, Term<'arena>),
+            Prod(Term<'arena>, Term<'arena>),
+        }
+    \end{lstlisting}
+
+    \vfill
+
+    To prevent terms from being shared across \texttt{Arena}s, a \texttt{PhantomData} is used:
+    \begin{lstlisting}[language=rust]
+        struct Term<'arena>(
+            &'arena Payload, PhantomData<*mut &'arena ()>
+        );
+    \end{lstlisting}
+
+    \vfill
+
+    For convenience, \texttt{Deref} trait is implemented accordingly.
+
+\end{frame}
+
+\begin{frame}[fragile]{Implementation of \texttt{Term} with metadata using \texttt{Arena}}
+
+    Performing the same operations to a given term will give the \alert{same} result.
+
+    \begin{itemize}
+        \item Expensive operations can be stored within the \texttt{Term}, as metadata.
+        \item A \texttt{OnceCell} ensures that these operations are \alert{lazily} performed only once.
+    \end{itemize}
+
+    \vfill
+
+    Expensive operations are the normalisation of terms and type inference.
+
+    \begin{lstlisting}[language=rust]
+        struct Header<'arena> {
+            reduce_form: OnceCell<Term<'arena>>,
+            type_: OnceCell<Term<'arena>>,
+        }
+    \end{lstlisting}
+
+    \vfill
+
+    The definition of \texttt{Term} then includes metadata:
+
+    \begin{lstlisting}[language=rust]
+        struct Term<'arena>(
+            &'arena Header, &'arena Payload, PhantomData<...>
+        );
+    \end{lstlisting}
+
+\end{frame}
+
+\begin{frame}[fragile]{Filling the \texttt{Arena}}
+
+    The \texttt{Arena}, created with \lstinline[language=rust]{use_arena()}, is \alert{owned by the callee} (e.g. toplevel).
+
+    \begin{itemize}
+        \item To maintain uniqueness and fill the \texttt{HashMap}, a safe API must be provided.
+    \end{itemize}
+
+    \vfill
+
+    Let's consider adding \lstinline[language=rust]{App(Var(2), Var(1))}, from our \( \lambda x. (\lambda y. x ~ y) \) example.
+
+    \begin{itemize}
+        \item Before adding \lstinline[language=rust]{App}, we must have \lstinline[language=rust]{Var(2)} and \lstinline[language=rust]{Var(1)} in the \texttt{Arena}.
+    \end{itemize}
+
+    \vfill
+
+    \alert{Functions} could be used, but \alert{require} to borrow the arena repeatedly\footnote{Multiple inner borrows is not currently supported in Rust.}.
+
+    \begin{itemize}
+        \item \lstinline[language=rust]{app(var(2, arena), var(1, arena), arena)}
+        \item There may be more arguments, with attached logic to handle.
+    \end{itemize}
+
+\end{frame}
+
+\begin{frame}[fragile]{Filling the \texttt{Arena} with \texttt{BuilderTrait}}
+
+    Building a term could be done using \alert{closures}, like a \alert{continuation-passing style}.
+
+    \begin{itemize}
+        \item Every closure, provided by the API, will handle associated logic.
+    \end{itemize}
+
+    \vfill
+
+    \texttt{BuilderTrait} is defined for this purpose:
+
+    \begin{lstlisting}[language=rust]
+        trait BT = for<'a> FnOnce(&mut Arena<'a>) -> Term<'a>;
+    \end{lstlisting}
+
+    \vfill
+
+    Adding \lstinline[language=rust]{App(Var(2), Var(1))} to the arena can be done with the following:
+
+    \begin{lstlisting}[language=rust]
+        impl<'arena> Arena<'arena> {
+            fn build<F: BT>(&mut self, f: F) -> Term<'arena>;
+        }
+        fn app<F1: BT, F2: BT>(u1: F1, u2: F2) -> impl BT;
+        fn var<F: BT>(index: DeBruijnIndex) -> impl BT;
+    \end{lstlisting}
+
+\end{frame}
+
+\begin{frame}[fragile]{Example: Using the \texttt{Arena}}
+
+    Let's do a MLTT equality test between \( \lambda x. x \) and \( (\lambda y. \lambda x. x) (\lambda x. x) \).
+
+    \vfill
+
+    For convenience, let's define \( id := \lambda x. x \):
+
+    \begin{lstlisting}[language=rust]
+        fn id() -> impl BT {
+            abs(prop(), var(1))
+        }
+    \end{lstlisting}
+
+    \vfill
+
+    One can create the arena, fill it with terms and then perform any calculation:
+
+    \begin{lstlisting}[language=rust]
+        use_arena(|arena| {
+            let normal_form = arena.build(id());
+            let term = arena.build(app(abs(prop(), id()), id()));
+
+            assert!(term.is_def_eq(normal_form, arena).is_ok());
+        });
+    \end{lstlisting}
+
+\end{frame}
+
+\begin{frame}[fragile]{Introducing the \texttt{Builder}}
+
+    Except statically, building a term using closures is \alert{not pratical} to use.
+
+    \begin{itemize}
+        \item For example, parsers will usually generate data structures.
+    \end{itemize}
+
+    \vfill
+
+    There should also be a \alert{high-level structure} provided, called \texttt{Builder}.
+
+    \begin{itemize}
+        \item This is just a \alert{design template} for the constructions of terms.
+        \item This contains \alert{no logic} and can be constructed using \texttt{Box}.
+    \end{itemize}
+
+    \vfill
+
+    To fill the \texttt{Arena}, \texttt{Builder} rely on the kernel API to convert itself into closures:
+
+    \begin{lstlisting}[language=rust]
+        impl<'build> Builder<'build> {
+          fn realise<'a>(&self, arena: &mut Arena<'a>) -> Term<'a>
+            arena.build(self.as_closure())
+          }
+        }
+    \end{lstlisting}
+
+\end{frame}
+
+\begin{frame}[fragile]{Implementation of \texttt{Builder}}
+
+    \texttt{Builder} includes the location of the term, as there is no uniqueness constraints:
+
+    \begin{lstlisting}[language=rust]
+        struct Builder<'build> {
+            location: Location,
+            term: BuilderTerm<'build>,
+        }
+    \end{lstlisting}
+
+    Inspired by the first implementation of \texttt{Term}, \texttt{BuilderTerm} is defined as follows:
+
+    \begin{lstlisting}[language=rust]
+        pub enum BuilderTerm<'b> {
+            Var(&'b str),
+            Sort(usize),
+            App(Box<Builder<'b>>, Box<Builder<'b>>),
+            Abs(&'b str, Box<Builder<'b>>, Box<Builder<'b>>),
+            Prod(&'b str, Box<Builder<'b>>, Box<Builder<'b>>),
+        }
+    \end{lstlisting}
+
+\end{frame}
+
+\begin{frame}{Handling error locations}
+
+    \texttt{Proost} is intended to be used by human users, \alert{there will be mistakes}.
+
+    \begin{itemize}
+        \item Errors must be \alert{as accurate as possible}, giving the specific term.
+        \item Locations \alert{cannot} be included in arena's term, as all optimisation \alert{will be lost}.
+    \end{itemize}
+
+    \vfill
+
+    Algorithms over a \texttt{Term} are \alert{recursive}, destructuring it at each step.
+
+    \begin{itemize}
+        \item If an error occurs, the \alert{trace is recorded} when the stack is unwound.
+        \item If there are no errors, \alert{no overhead} is added.
+    \end{itemize}
+
+    \vfill
+
+    The \texttt{Trace} is applied to \texttt{Builder} to \alert{retrieve the term} that caused the error.
+
+\end{frame}
+
+\begin{frame}{Summary of the memory model}
+
+    This memory model has \alert{many advantages}:
+
+    \begin{itemize}
+        \item Small memory footprint.
+        \item Fast primitives.
+        \item No redundant computations.
+    \end{itemize}
+
+    \vfill
+
+    There is also \alert{some drawbacks}:
+
+    \begin{itemize}
+        \item The arena must stay alive during the whole process.
+        \item There are strong invariants that must hold.
+        \item Does normalisation by evaluation compatible?
+    \end{itemize}
+
+\end{frame}
+
+
+\section{Prevent regression}
+
+\begin{frame}{Techniques overview}
+
+    Proving the kernel soundness is \alert{not possible}.
+
+    \begin{itemize}
+        \item Verifications are performed to provide a certain \alert{level of confidence}.
+    \end{itemize}
+
+    \vfill
+
+    In \texttt{Proost}, the ways to limit regression are:
+
+    \begin{itemize}
+        \item testing, to make sure things work as expected;
+        \item covering, to make sure that paths are taken.
+    \end{itemize}
+
+    \vfill
+
+    There are several coverage criteria, such as:
+
+    \begin{itemize}
+        \item \texttt{AllInstructions}, for \alert{line coverage} {\footnotesize(\texttt{xd009642/tarpaulin}, \texttt{mozilla/grcov})};
+        \item \texttt{AllTransitions}, for \alert{branch coverage} {\footnotesize(mozilla/grcov)};
+        \item \texttt{AllPaths}\( _{k} \), for \( k \)-looping coverage;
+        \item \texttt{AllPaths}, for every possible trace {\footnotesize(xldenis/creusot)}.
+    \end{itemize}
+
+\end{frame}
+
+\begin{frame}{Branch coverage in Rust}
+
+    Branch coverage is \alert{not} a stable feature yet.
+
+    \begin{itemize}
+        \item There is a lot of caveats: Fine-tuning needs to be done.
+    \end{itemize}
+
+    \vfill
+
+    There are \alert{false positives}:
+
+    \begin{itemize}
+        \item Globally, such as unreachable pattern or duplicate closure branches.
+        \item Contextually, such as \texttt{assert\_eq!} or \texttt{derive}.
+    \end{itemize}
+
+    \vfill
+
+    There are \alert{true negatives}, such as monad functions.
+
+    \begin{itemize}
+        \item Requires manual effort to keep track of missing branches.
+    \end{itemize}
+
+    \vfill
+
+    There are some improvements, unreachable pattern matching is now \alert{fixed}.
+
+\end{frame}
+
+\begin{frame}{Using formal methods}
+
+    Using \texttt{Creusot}\footnote{\url{https://github.com/xldenis/creusot}} could allow us to do \texttt{AllPaths}.
+
+    \begin{itemize}
+        \item The entire kernel cannot be verified by \texttt{Creusot}.
+        \item Some parts could be checked, such as \( \beta \)-reduction.
+    \end{itemize}
+
+    \vfill
+
+    This can be difficult to use with the memory model.
+
+    \begin{itemize}
+        \item There is ongoing project to prove \texttt{bumpalo}\footnote{\url{https://github.com/sarsko/CreuSAT/issues/16}}.
+    \end{itemize}
+
+\end{frame}
+
+
+\section{Conclusion}
+
+\begin{frame}{Feedback on the Rust ecosystem}
+
+    There are a lot of features in the Rust language.
+
+    \vfill
+
+    There are still many constraints:
+
+    \begin{itemize}
+        \item There is no implicit context, forcing to specify parameters explicitly.
+        \item Branch coverage requires an investment to maintain.
+        \item Pattern-match dereference is missing\footnote{\url{https://github.com/rust-lang/rfcs/issues/2099}}.
+    \end{itemize}
+
+\end{frame}
+
+\begin{frame}{Future of this project}
+
+    Many key features are planned:
+
+    \begin{itemize}
+        \item Use Loïc Pujet's Impredicative Observational Equality \( \left(\mathsf{CC}^{\mathrm{obs}+}\right) \).
+        \item Normalisation by Evaluation
+        \item Match notation
+        \item Termination checker
+        \item General inductive construction framework
+        \item Unification
+    \end{itemize}
+
+\end{frame}
+
+\end{document}
