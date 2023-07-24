@@ -17,8 +17,11 @@ term_app = _{ Abs | simple_term }
 arg = { (wildcard | string)+ ~ ":" ~ Term }
 arg_par = _{ arg | "(" ~ arg_par ~ ")" }
 
-Abs = { ( "fun" ~ ( arg_par ~ ( "," ~ arg_par )* ) ~ "=>" ~ Term ) }
-dProd = { "(" ~ ( arg_par ~ ( "," ~ arg_par )* ) ~ ")" ~ "->" ~ Term }
+Args = { ("(" ~ arg_par ~ ")")* }
+ArgsParOpt = _{ ("(" ~ arg_par ~ ")")+ | arg_par }
+
+Abs = { ( "fun" ~ ArgsParOpt ~ "=>" ~ Term ) }
+dProd = { "(" ~ arg_par ~ ")" ~ "->" ~ Term }
 App = { term_app ~ term_app+ }
 Prod = { term_prod ~ ( "->" ~ term_prod )+ }
 
@@ -39,7 +42,6 @@ stringDecl = ${ string ~ univ_decl }
 arg_univ = !{".{" ~ (univ ~ ("," ~ univ)* )? ~ "}"}
 univ_decl = !{".{" ~ (string ~ ("," ~ string)* )? ~ "}"}
 
-Args = { ("(" ~ arg_par ~ ")")* }
 
 Command = _{ Define | Declaration | DeclarationCheckType | CheckType | GetType | DefineCheckType | Eval | ImportFile | Search}
 Define = { "def" ~ string ~ Args ~ ":=" ~ Term }
