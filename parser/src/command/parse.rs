@@ -76,7 +76,7 @@ fn parse_level(pair: Pair<Rule>) -> Result<level::Builder> {
 /// Builds [`kernel`] [terms](term::Builder) from errorless pest output
 fn parse_term(pair: Pair<Rule>) -> Result<term::Builder> {
     use term::Builder;
-    use term::Payload::{Abs, App, Prod, Prop, Sort, Type, Var, VarInstance};
+    use term::Payload::{Abs, App, LetIn, Prod, Prop, Sort, Type, Var, VarInstance};
 
     let loc = convert_span(pair.as_span());
 
@@ -122,6 +122,16 @@ fn parse_term(pair: Pair<Rule>) -> Result<term::Builder> {
             })
             .rev()
             .try_fold(body, |acc, (var, type_)| type_.map(|type_| Builder::new(loc, Abs(var, box type_, box acc))))
+        },
+
+        Rule::LetIn => {
+            let mut iter = pair.into_inner();
+            let name = iter.next().unwrap().as_str();
+            let type_ = parse_term(iter.next().unwrap())?;
+            let def = parse_term(iter.next().unwrap())?;
+            let body = parse_term(iter.next().unwrap())?;
+
+            Ok(Builder::new(loc, LetIn(name, box type_, box def, box body)))
         },
 
         Rule::dProd => {
@@ -299,7 +309,8 @@ mod tests {
     /// Error messages
     const COMMAND_ERR: &str = "expected def var := term, def var : term := term, def decl.{ vars, ... } := term, def decl.{ vars, ... } : term := term, check term : term, check term, eval term, import path_to_file, or search var";
     const SIMPLE_TERM_ERR: &str = "expected variable, abstraction, Prop, Type, Sort, or universe argument";
-    const TERM_ERR: &str = "expected variable, abstraction, dependent product, application, product, Prop, Type, or Sort";
+    const TERM_ERR: &str =
+        "expected variable, abstraction, dependent product, application, product, let statement, Prop, Type, or Sort";
     const TOO_LARGE_NUMBER: &str = "number too large to fit in target type";
     const UNIVERSE_ERR: &str = "expected number, variable, abstraction, Prop, Type, Sort, plus, max, or imax";
 
