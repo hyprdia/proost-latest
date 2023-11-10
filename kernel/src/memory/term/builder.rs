@@ -165,6 +165,22 @@ pub const fn prod<'build, F1: BuilderTrait<'build>, F2: BuilderTrait<'build>>(
     }
 }
 
+/// Returns a closure building the syntactic sugar `let <name>: <ty> := <def> in <body>`.
+#[inline]
+#[no_coverage]
+pub const fn let_in<'build, F1: BuilderTrait<'build>, F2: BuilderTrait<'build>, F3: BuilderTrait<'build>>(
+    name: &'build str,
+    ty: F1,
+    def: F2,
+    body: F3,
+) -> impl BuilderTrait<'build> {
+    move |arena, env, lvl_env, depth| {
+        let body = abs(name, ty, body);
+        let term = app(body, def);
+        term(arena, env, lvl_env, depth)
+    }
+}
+
 /// Returns a closure building the term associated to the instantiated declaration `decl`.
 #[inline]
 #[no_coverage]
