@@ -76,29 +76,32 @@ pub enum Payload<'build> {
 impl<'build> Traceable<Location> for Builder<'build> {
     #[inline]
     fn apply_trace(&self, trace: &[Trace]) -> Location {
-        match trace {
-            [tail @ .., head] => match (head, &self.payload) {
-                (Trace::Left, Payload::App(lhs, _)) => lhs.apply_trace(tail),
-                (Trace::Right, Payload::App(_, rhs)) => rhs.apply_trace(tail),
+        let mut builder = self;
+        let mut trace_iterator = trace.iter().rev();
 
-                (Trace::Left, Payload::Abs(_, lhs, _)) => lhs.apply_trace(tail),
-                (Trace::Right, Payload::Abs(_, _, rhs)) => rhs.apply_trace(tail),
+        while let Some(current_trace) = trace_iterator.next() {
+            builder = match (current_trace, &builder.payload) {
+                (Trace::Left, Payload::App(lhs, _)) => lhs,
+                (Trace::Right, Payload::App(_, rhs)) => rhs,
 
-                (Trace::Left, Payload::Prod(_, lhs, _)) => lhs.apply_trace(tail),
-                (Trace::Right, Payload::Prod(_, _, rhs)) => rhs.apply_trace(tail),
+                (Trace::Left, Payload::Abs(_, lhs, _)) => lhs,
+                (Trace::Right, Payload::Abs(_, _, rhs)) => rhs,
 
-                (Trace::Left, Payload::LetIn(s, _, typ, body)) => {
-                    let desugared_term = Builder {
-                        payload: Payload::Abs(s, typ.clone(), body.clone()),
-                        location: Location::default(),
-                    };
-                    desugared_term.apply_trace(tail)
+                (Trace::Left, Payload::Prod(_, lhs, _)) => lhs,
+                (Trace::Right, Payload::Prod(_, _, rhs)) => rhs,
+
+                (Trace::Left, Payload::LetIn(_, ty, _, body)) => match trace_iterator.next() {
+                    Some(Trace::Left) => ty,
+                    Some(Trace::Right) => body,
+                    None => unreachable!("invalid trace"),
                 },
-                (Trace::Right, Payload::LetIn(_, def, _, _)) => def.apply_trace(tail),
+                (Trace::Right, Payload::LetIn(_, _, rhs, _)) => rhs,
+
                 _ => unreachable!("invalid trace"),
-            },
-            _ => self.location,
+            }
         }
+
+        builder.location
     }
 }
 
