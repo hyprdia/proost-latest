@@ -9,7 +9,8 @@ use kernel::error::{ResultDecl, ResultInstantiatedDecl};
 use kernel::memory::arena::Arena;
 use kernel::memory::declaration::builder::{declaration, instance, var, BuilderTrait, InstantiatedBuilderTrait};
 use kernel::memory::declaration::{Declaration, InstantiatedDeclaration};
-use kernel::trace::{Trace, Traceable};
+use kernel::trace;
+use kernel::trace::Traceable;
 
 use super::Buildable;
 use crate::builder::{level, term};
@@ -25,7 +26,7 @@ pub enum Builder<'build> {
 
 impl<'build> Traceable<Location> for Builder<'build> {
     #[inline]
-    fn apply_trace(&self, trace: &[Trace]) -> Location {
+    fn apply_trace(&self, trace: &mut trace::Iter) -> Location {
         match *self {
             Builder::Decl(ref term, _) => term.apply_trace(trace),
         }

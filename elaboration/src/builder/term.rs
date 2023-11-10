@@ -10,6 +10,7 @@ use kernel::memory::arena::Arena;
 use kernel::memory::declaration::builder as builder_declaration;
 use kernel::memory::term::builder::{abs, app, decl, prod, prop, sort, type_, var, BuilderTrait};
 use kernel::memory::term::Term;
+use kernel::trace;
 use kernel::trace::{Trace, Traceable};
 
 use super::Buildable;
@@ -75,11 +76,10 @@ pub enum Payload<'build> {
 
 impl<'build> Traceable<Location> for Builder<'build> {
     #[inline]
-    fn apply_trace(&self, trace: &[Trace]) -> Location {
+    fn apply_trace(&self, trace: &mut trace::Iter) -> Location {
         let mut builder = self;
-        let mut trace_iterator = trace.iter().rev();
 
-        while let Some(current_trace) = trace_iterator.next() {
+        while let Some(current_trace) = trace.next() {
             builder = match (current_trace, &builder.payload) {
                 (Trace::Left, Payload::App(lhs, _)) => lhs,
                 (Trace::Right, Payload::App(_, rhs)) => rhs,
@@ -90,7 +90,7 @@ impl<'build> Traceable<Location> for Builder<'build> {
                 (Trace::Left, Payload::Prod(_, lhs, _)) => lhs,
                 (Trace::Right, Payload::Prod(_, _, rhs)) => rhs,
 
-                (Trace::Left, Payload::LetIn(_, ty, _, body)) => match trace_iterator.next() {
+                (Trace::Left, Payload::LetIn(_, ty, _, body)) => match trace.next() {
                     Some(Trace::Left) => ty,
                     Some(Trace::Right) => body,
                     None => unreachable!("invalid trace"),

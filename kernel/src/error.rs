@@ -30,10 +30,10 @@ pub enum Kind<'arena> {
 #[display(fmt = "{kind}")]
 pub struct Error<'arena> {
     /// The kind of form error that occurred.
-    pub kind: Kind<'arena>,
+    pub(crate) kind: Kind<'arena>,
 
     /// The trace.
-    pub trace: Vec<Trace>,
+    pub(crate) trace: Vec<Trace>,
 }
 
 impl<'arena> Error<'arena> {
