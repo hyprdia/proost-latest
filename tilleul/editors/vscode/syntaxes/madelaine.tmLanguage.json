@@ -1,0 +1,20 @@
+{
+	"name": "madelaine",
+	"scopeName": "source.madelaine",
+	"fileTypes": [],
+	"patterns": [
+		{
+			"name": "keyword.control.madelaine",
+			"match":"\\b(fun|def|check|eval|search|import)\\b"
+		},
+		{
+			"name": "storage.type.madelaine",
+			"match": "\\b(Prop|Sort|Type)\\b"
+		},
+		{
+			"name": "comment.line.madelaine",
+			"begin": "\/\/",
+			"end": "$"
+		}
+	]
+}
