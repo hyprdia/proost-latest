@@ -12,7 +12,6 @@
         "project": true
     },
     "rules": {
-        "@typescript-eslint/block-spacing": "off",
         "@typescript-eslint/prefer-readonly-parameter-types": "off"
     }
 }

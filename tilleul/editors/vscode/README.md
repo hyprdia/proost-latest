@@ -1,12 +1,13 @@
-# Proost LSP
+# Madelaine extension for Visual Studio Code
 
-This is Proost LSP, a general LSP client for proost with syntactic coloration for madelaine.
+This is an extension for Proost, including a syntactic coloration along with an LSP client for `tilleul`.
 
 ## Build
 
 To build the extension, you have to have [`npm`](https://www.npmjs.com/), [`typescript`](https://www.typescriptlang.org/) and [`vsce`](https://github.com/microsoft/vscode-vsce) installed. You can compile the project by being at the root of this extension (the folder of this README), and run the following commands:
 
 ```bash
+$ npm install
 $ npm run compile
 $ vsce package
 ```

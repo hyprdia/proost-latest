@@ -25,19 +25,19 @@ function getServerPath (config: Readonly<WorkspaceConfiguration>): string {
 
     if (givenPath === undefined) {
         throw new Error("`proost-lsp.serverPath` is illed-formed");
-    } else {
-        const result = spawnSync(givenPath);
-        if (result.status === SUCESS_STATUS) {
-            return givenPath;
-        } else {
-            const statusMessage = result.status !== null ? [`return status: ${result.status}`] : [];
-            const errorMessage = result.error?.message !== undefined ? [`error: ${result.error.message}`] : [];
-            throw new Error(
-                `\`proost-lsp.serverPath\` (${givenPath}) does not point to a valid proost-LSP binary
-                Failed to launch "${givenPath}"\n\t${[statusMessage, errorMessage].flat().join("\n\t")}`
-            );
-        }
     }
+
+    const result = spawnSync(givenPath);
+    if (result.status === SUCESS_STATUS) {
+        return givenPath;
+    }
+
+    const statusMessage = result.status !== null ? [`return status: ${result.status}`] : [];
+    const errorMessage = result.error?.message !== undefined ? [`error: ${result.error.message}`] : [];
+    throw new Error(
+        `\`proost-lsp.serverPath\` (${givenPath}) does not point to a valid proost-LSP binary
+        Failed to launch "${givenPath}"\n\t${[statusMessage, errorMessage].flat().join("\n\t")}`
+    );
 }
 
 async function startClient (context: Readonly<ExtensionContext>): Promise<void> {
