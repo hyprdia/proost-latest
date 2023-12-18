@@ -135,6 +135,8 @@ pub const fn abs<'build, F1: BuilderTrait<'build>, F2: BuilderTrait<'build>>(
     move |arena, env, lvl_env, depth| {
         let arg_type = arg_type(arena, env, lvl_env, depth).trace_err(Trace::Left)?;
         let body = if name == "_" {
+            // As the argument "_" cannot be bounded, if the argument name of an abstraction is "_" then it cannot be dependant.
+            arg_type.set_as_non_dependant();
             body(arena, env, lvl_env, depth + 1.into()).trace_err(Trace::Right)?
         } else {
             let env = env.update(name, (depth, arg_type));

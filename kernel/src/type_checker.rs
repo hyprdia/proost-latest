@@ -159,7 +159,14 @@ impl<'arena> Term<'arena> {
                         let type_u = u.infer(arena).trace_err(Trace::Right)?;
 
                         if type_u.conversion(arg_type, arena) {
-                            Ok(cls.substitute(u, 1, arena))
+                            let substituted = cls.substitute(u, 1, arena);
+                            // Checking if a term is non-dependant (in the sense defined in crate::memory::term::Header) is
+                            // equivalent to make a substitution in the term then check if the result and the initial terms are
+                            // equal.
+                            if substituted == cls {
+                                substituted.set_as_non_dependant();
+                            }
+                            Ok(substituted)
                         } else {
                             Err(Error::new(ErrorKind::WrongArgumentType(t, arg_type, TypedTerm(u, type_u)).into()))
                         }
