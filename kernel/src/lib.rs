@@ -6,9 +6,9 @@
 //! provides essential manipulation functions from lambda-calculus, while the [`type_checker`]
 //! module provides typed interactions.
 
+#![feature(coverage_attribute)]
 #![feature(if_let_guard)]
-#![feature(no_coverage)]
-#![feature(once_cell)]
+#![feature(once_cell_try)]
 #![feature(trait_alias)]
 #![feature(type_alias_impl_trait)]
 #![deny(

@@ -6,6 +6,7 @@ members = [
     "tilleul",
     "elaboration"
 ]
+resolver = "2"
 
 [workspace.dependencies]
 anyhow = "1.0.66"

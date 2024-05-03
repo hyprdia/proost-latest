@@ -9,6 +9,7 @@
 //! This crate also defines locations (understand: locations of written terms within an input
 //! text), which can be embedded within a builder.
 
+#![feature(impl_trait_in_assoc_type)]
 #![deny(
     clippy::complexity,
     clippy::correctness,
