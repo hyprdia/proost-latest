@@ -191,6 +191,7 @@ pub(crate) mod raw {
         }
     }
 
+    #[allow(clippy::redundant_closure)]
     pub const fn prop() -> impl BuilderTrait {
         |arena| Term::prop(arena)
     }

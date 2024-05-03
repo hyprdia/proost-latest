@@ -220,7 +220,11 @@ fn parse_expr(pair: Pair<Rule>) -> Result<Command> {
             let decl = iter.next().map(parse_term).unwrap()?;
             let decl = args.fold(decl, |acc, (var, type_)| Builder::new(loc, Abs(var, Box::new(type_), Box::new(acc))));
 
-            Ok(Command::Declaration((convert_span(s.as_span()), s.as_str()), None, declaration::Builder::Decl(Box::new(decl), vars)))
+            Ok(Command::Declaration(
+                (convert_span(s.as_span()), s.as_str()),
+                None,
+                declaration::Builder::Decl(Box::new(decl), vars),
+            ))
         },
 
         Rule::DeclarationCheckType => {
@@ -350,7 +354,10 @@ mod tests {
                 None,
                 Builder::new(
                     Location::new((1, 10), (1, 21)),
-                    VarInstance("y", vec![level::Builder::Max(Box::new(level::Builder::Const(1)), Box::new(level::Builder::Const(2)))])
+                    VarInstance("y", vec![level::Builder::Max(
+                        Box::new(level::Builder::Const(1)),
+                        Box::new(level::Builder::Const(2))
+                    )])
                 ),
             ))
         );
@@ -410,8 +417,8 @@ mod tests {
                                     )
                                 ))
                             )
-                        )
-                    ))
+                        ))
+                    )
                 )
             ))
         );
@@ -1247,12 +1254,12 @@ mod tests {
 
     #[test]
     fn successful_parsers() {
-        let input = r#"
+        let input = "
             def x := Prop -> Prop
 
             // this is a comment
             check fun x:Prop => x
-        "#;
+        ";
 
         // Since the location will differ, we just check that the kind is correct by displaying output
         assert_eq!(format!("{}", file(input).unwrap()[0]), format!("{}", line("def x := Prop -> Prop").unwrap()));

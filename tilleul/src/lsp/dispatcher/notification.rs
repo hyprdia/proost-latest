@@ -80,7 +80,7 @@ impl<'dispatcher, S: LanguageServer> Dispatcher<'dispatcher, S> {
     ///
     /// [`handle`]: (Dispatcher::handle)
     #[coverage(off)]
-    pub fn handle_fallthrough(&mut self, error_message: &str) {
+    pub fn handle_fallthrough(&self, error_message: &str) {
         let Some(ref notification) = self.notification else { return; };
 
         warn!("{error_message} on {}", notification.method);

@@ -99,7 +99,7 @@ impl<'dispatcher, S: LanguageServer, C: connection::Server> Dispatcher<'dispatch
     ///
     /// [`handle`]: (Dispatcher::handle)
     #[coverage(off)]
-    pub fn handle_fallthrough(&mut self, error_response: Error) {
+    pub fn handle_fallthrough(&self, error_response: Error) {
         let Some(ref request) = self.request else { return; };
 
         warn!("{} on {}", error_response.message, request.method);

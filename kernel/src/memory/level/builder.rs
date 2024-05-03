@@ -155,6 +155,7 @@ pub(crate) mod raw {
         move |arena| Level::var(id, arena)
     }
 
+    #[allow(clippy::redundant_closure)]
     pub const fn zero() -> impl BuilderTrait {
         |arena| Level::zero(arena)
     }

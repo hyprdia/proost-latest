@@ -16,30 +16,33 @@
     clippy::suspicious
 )]
 #![allow(
+    clippy::absolute_paths,
     clippy::arithmetic_side_effects,
     clippy::blanket_clippy_restriction_lints,
     clippy::else_if_without_else,
+    clippy::error_impl_error,
     clippy::exhaustive_enums,
     clippy::exhaustive_structs,
     clippy::implicit_return,
-    clippy::integer_arithmetic,
+    clippy::indexing_slicing,
     clippy::match_same_arms,
     clippy::match_wildcard_for_single_variants,
+    clippy::min_ident_chars,
     clippy::missing_trait_methods,
     clippy::mod_module_files,
     clippy::panic_in_result_fn,
     clippy::pattern_type_mismatch,
+    clippy::print_stdout,
+    clippy::question_mark_used,
+    clippy::ref_patterns,
     clippy::separated_literal_suffix,
     clippy::shadow_reuse,
     clippy::shadow_unrelated,
+    clippy::single_call_fn,
+    clippy::std_instead_of_core,
+    clippy::string_slice,
     clippy::unreachable,
     clippy::wildcard_enum_match_arm,
-    // Allowed because of the `clap` crate
-    clippy::std_instead_of_core,
-    // Allowed because this crate is a binary manipulating string
-    clippy::indexing_slicing,
-    clippy::print_stdout,
-    clippy::string_slice
 )]
 #![cfg_attr(
     test,
