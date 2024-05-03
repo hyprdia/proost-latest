@@ -1,7 +1,7 @@
 {
   inputs = {
     flake-utils.url = "github:numtide/flake-utils";
-    nixpkgs.url = "nixpkgs/nixos-unstable";
+    nixpkgs.url = "nixpkgs/nixos-23.11";
 
     devshell = {
       url = "github:numtide/devshell";
@@ -23,7 +23,7 @@
   outputs = { self, devshell, flake-utils, rust-overlay, nixpkgs }:
     flake-utils.lib.eachDefaultSystem (system:
       let
-        overlays = [ devshell.overlay (import rust-overlay) ];
+        overlays = [ devshell.overlays.default (import rust-overlay) ];
         pkgs = import nixpkgs { inherit overlays system; };
         rust = pkgs.rust-bin.nightly.latest;
       in rec {
