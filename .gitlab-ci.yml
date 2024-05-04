@@ -1,40 +1,94 @@
-.push-zamok: &push-zamok
-  - eval $(ssh-agent -s)
-  - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
-  - \[ -d ${ZAMOK_SOURCE} \] && 
-        rsync -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" -rqz ${ZAMOK_SOURCE}/. v-lafeychine@zamok.crans.org:www/proost/${ZAMOK_TARGET} || true
+# This file expects two variables: `NIX_CI_CACHE_PUB_KEY` and `NIX_CI_CACHE_PRIV_KEY`
+# Those variables can be generated with: `nix-store --generate-binary-cache-key ci_nix_store priv.pem pub.pem`
 
-default:
-  image: vlafeychine/rust
-  interruptible: true
-  cache:
-    paths:
-      - .cache/cargo/
-      - target/
+stages: [ nix-cache, lint, build, tests, docs ]
 
 variables:
-  CARGO_HOME: "$CI_PROJECT_DIR/.cache/cargo/"
-  RUSTFLAGS: "-D warnings"
+  DEPENDENCIES: ".#default.inputDerivation"
+  NIX_STORE_ARTIFACTS_PATH: ".ci_nix_artifacts"
+  NIX_STORE_CACHE_PATH: ".ci_nix_cache"
+
+default:
+  image: nixos/nix:2.22.0
+  interruptible: true
+
+  before_script:
+   - echo "experimental-features = nix-command flakes" >> /etc/nix/nix.conf
+   - echo "substituters = file://$(pwd)/${NIX_STORE_ARTIFACTS_PATH} file://$(pwd)/${NIX_STORE_CACHE_PATH} https://cache.nixos.org" >> /etc/nix/nix.conf
+   - echo "trusted-public-keys = ${NIX_CI_CACHE_PUB_KEY} cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=" >> /etc/nix/nix.conf
+
+   # Since the cache is not guaranteed to be available, it is preferable to build the dependencies for each job (which is no-op if the cache is available)
+   - nix build --print-build-logs ${DEPENDENCIES}
+
+  cache: &nix_cache
+    key:
+      files: [ flake.lock, flake.nix ]
+    paths: [ "${NIX_STORE_CACHE_PATH}" ]
+    policy: pull
 
 
-stages: [ check, build, tests, docs ]
+.build_to_cache:
+  cache:
+    <<: *nix_cache
+    policy: pull-push
 
-format:
-  stage: check
-  cache: []
   script:
-    - cargo deny check
-    - cargo fmt --check
+   - nix build --print-build-logs ${NIX_DERIVATION}
+   - nix store sign --key-file <(echo "${NIX_CI_CACHE_PRIV_KEY}") --recursive ${NIX_DERIVATION}
+   - nix copy --to "file://$(pwd)/${NIX_STORE_CACHE_PATH}" ${NIX_DERIVATION}
 
-lint:
-  stage: check
+.build_to_artifacts:
+  artifacts:
+    paths: [ "${NIX_STORE_ARTIFACTS_PATH}" ]
+    when: always
+
   script:
-    - cargo clippy --all-targets --all-features --no-deps
+   - !reference [ .build_to_cache, script ]
+
+   # To avoid generating large `artifacts` without cluttering the `cache`, an overlay on top of the nix store must be used.
+   # So, one of the following solutions can be used:
+   #  1. Using the `local-overlay` feature, but still in RFC (https://github.com/NixOS/rfcs/pull/152)
+   #  2. Using OverlayFS, but SYS_ADMIN capability is required
+   #  3. Moving files around, which is not the best way to do
+   - mkdir -p "${NIX_STORE_ARTIFACTS_PATH}/nar"
+   - nix path-info ${NIX_DERIVATION} | xargs -r basename -a | cut -d'-' -f1 | xargs -r printf -- "${NIX_STORE_CACHE_PATH}/%s.narinfo\0" | xargs -r0 mv -v -t "${NIX_STORE_ARTIFACTS_PATH}" || true
+   - find "${NIX_STORE_ARTIFACTS_PATH}" -name "*.narinfo" -type f -print0 | xargs -r0 grep -oPh "(?<=URL:\ ).*" | xargs -r printf -- "${NIX_STORE_CACHE_PATH}/%s\0" | xargs -r0 mv -v -t ${NIX_STORE_ARTIFACTS_PATH}/nar || true
+
+
+.push_zamok:
+  script:
+    - eval $(ssh-agent -s)
+    - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
+    - \[ -d ${ZAMOK_SOURCE} \] &&
+            rsync -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" -rqz ${ZAMOK_SOURCE}/. v-lafeychine@zamok.crans.org:www/proost/${ZAMOK_TARGET} || true
+
+
+nix-cache:
+  stage: nix-cache
+  variables:
+    NIX_DERIVATION: ${DEPENDENCIES}
+  extends: .build_to_cache
+
+clippy:
+  stage: lint
+  script:
+   - nix develop -c cargo clippy --all-targets --all-features --no-deps
+
+deny:
+  stage: lint
+  script:
+   - nix develop -c cargo deny check
+
+fmt:
+  stage: lint
+  script:
+   - nix develop -c cargo fmt --check
 
 build:
   stage: build
-  script:
-    - cargo build
+  variables:
+    NIX_DERIVATION: .#default
+  extends: .build_to_artifacts
 
 tests:
   stage: tests
@@ -53,18 +107,6 @@ tests:
     ZAMOK_SOURCE: coverage
     ZAMOK_TARGET: coverage/${CI_COMMIT_REF_SLUG}
 
-  cache:
-    paths:
-      - .cache/cargo/
-
-  script:
-    - cargo test
-    - grcov . -s . -b ./target/debug/ --branch --llvm --ignore-not-existing --excl-line "${EXCL_LINE}" --excl-start "${EXCL_START}" --excl-stop "${EXCL_STOP}" --excl-br-line "${EXCL_BR_LINE}" --excl-br-start "${EXCL_BR_START}" --excl-br-stop "${EXCL_BR_STOP}" --ignore "*cargo*" -t cobertura -o ./coverage_raw.xml &&
-        xsltproc --novalid --output ./coverage.xml ./.gitlab-cov.xsl ./coverage_raw.xml || true
-    - grcov . -s . -b ./target/debug/ --branch --llvm --ignore-not-existing --excl-line "${EXCL_LINE}" --excl-start "${EXCL_START}" --excl-stop "${EXCL_STOP}" --excl-br-line "${EXCL_BR_LINE}" --excl-br-start "${EXCL_BR_START}" --excl-br-stop "${EXCL_BR_STOP}" --ignore "*cargo*" -t lcov -o ./coverage.lcov &&
-        genhtml --branch --no-function-coverage --precision 2 ./coverage.lcov -o ./coverage || true
-    - *push-zamok
-
   artifacts:
     reports:
       coverage_report:
@@ -73,6 +115,13 @@ tests:
 
   coverage: '/^  branches...: \d+.\d+%/'
 
+  script:
+    - nix develop -c cargo test
+    - nix develop -c grcov . -s . -b ./target/debug/ --branch --llvm --ignore-not-existing --excl-line "${EXCL_LINE}" --excl-start "${EXCL_START}" --excl-stop "${EXCL_STOP}" --excl-br-line "${EXCL_BR_LINE}" --excl-br-start "${EXCL_BR_START}" --excl-br-stop "${EXCL_BR_STOP}" --ignore "*cargo*" -t cobertura -o ./coverage_raw.xml &&
+        xsltproc --novalid --output ./coverage.xml ./.gitlab-cov.xsl ./coverage_raw.xml || true
+    - nix develop -c grcov . -s . -b ./target/debug/ --branch --llvm --ignore-not-existing --excl-line "${EXCL_LINE}" --excl-start "${EXCL_START}" --excl-stop "${EXCL_STOP}" --excl-br-line "${EXCL_BR_LINE}" --excl-br-start "${EXCL_BR_START}" --excl-br-stop "${EXCL_BR_STOP}" --ignore "*cargo*" -t lcov -o ./coverage.lcov &&
+        genhtml --branch --no-function-coverage --precision 2 ./coverage.lcov -o ./coverage || true
+    - !reference [ .push_zamok, script ]
 
 docs:
   stage: docs
@@ -84,5 +133,5 @@ docs:
     refs: [ main ]
 
   script:
-    - cargo doc --no-deps
-    - *push-zamok
+    - cargo doc --no-deps --document-private-items
+    - !reference [ .push_zamok, script ]
