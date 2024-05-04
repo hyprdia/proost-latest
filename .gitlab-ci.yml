@@ -1,10 +1,10 @@
 # This file expects two variables: `NIX_CI_CACHE_PUB_KEY` and `NIX_CI_CACHE_PRIV_KEY`
 # Those variables can be generated with: `nix-store --generate-binary-cache-key ci_nix_store priv.pem pub.pem`
 
-stages: [ nix-cache, lint, build, tests, docs ]
+stages: [ nix-cache, lint, tests, coverage, docs ]
 
 variables:
-  DEPENDENCIES: ".#proost.cargoArtifacts nixpkgs#jq"
+  DEPENDENCIES: ".#proost.inputDerivation nixpkgs#jq nixpkgs#rsync"
   NIX_STORE_ARTIFACTS_PATH: ".ci_nix_artifacts"
   NIX_STORE_CACHE_PATH: ".ci_nix_cache"
 
@@ -59,7 +59,7 @@ default:
     - eval $(ssh-agent -s)
     - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
     - \[ -d ${ZAMOK_SOURCE} \] &&
-            rsync -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" -rqz ${ZAMOK_SOURCE}/. v-lafeychine@zamok.crans.org:www/proost/${ZAMOK_TARGET} || true
+            nix run nixpkgs#rsync -- -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" -rqz ${ZAMOK_SOURCE}/. v-lafeychine@zamok.crans.org:www/proost/${ZAMOK_TARGET} || true
 
 
 nix-cache:
@@ -71,28 +71,28 @@ nix-cache:
 clippy:
   stage: lint
   script:
-   - nix develop -c cargo clippy --all-targets --all-features --no-deps
+   - nix build --print-build-logs .#checks.x86_64-linux.clippy
 
 deny:
   stage: lint
   script:
-   - nix develop -c cargo deny check
+   - nix build --print-build-logs .#checks.x86_64-linux.deny
 
 fmt:
   stage: lint
   script:
-   - nix develop -c cargo fmt --check
-
-build:
-  stage: build
-  variables:
-    NIX_DERIVATION: .#proost
-  extends: .build_to_artifacts
+   - nix build --print-build-logs .#checks.x86_64-linux.fmt
 
 tests:
   stage: tests
   variables:
-    ZAMOK_SOURCE: coverage
+    NIX_DERIVATION: .#proost
+  extends: .build_to_artifacts
+
+coverage:
+  stage: coverage
+  variables:
+    ZAMOK_SOURCE: result/html
     ZAMOK_TARGET: coverage/${CI_COMMIT_REF_SLUG}
 
   artifacts:
@@ -101,13 +101,17 @@ tests:
         coverage_format: cobertura
         path: ./coverage.xml
 
-  coverage: '/^Branches: \d+.\d+/'
+  coverage: '/^Lines: \d+.\d+/'
 
   script:
-    - nix develop -c cargo llvm-cov test
-    - nix develop -c cargo llvm-cov report --cobertura --output-path coverage.xml
-    - nix develop -c cargo llvm-cov report --json | nix run nixpkgs#jq -- -r ".data[0].totals.lines.percent" | xargs echo "Branches:"
-    - !reference [ .push_zamok, script ]
+   - nix build --print-build-logs .#checks.x86_64-linux.coverage-cobertura
+   - cp result coverage.xml
+
+   - nix build --print-build-logs .#checks.x86_64-linux.coverage-json
+   - nix run nixpkgs#jq -- -r ".data[0].totals.lines.percent" result | xargs echo "Lines:"
+
+   - nix build --print-build-logs .#checks.x86_64-linux.coverage-html
+   - !reference [ .push_zamok, script ]
 
 docs:
   stage: docs
@@ -119,5 +123,5 @@ docs:
     refs: [ main ]
 
   script:
-    - cargo doc --no-deps --document-private-items
-    - !reference [ .push_zamok, script ]
+   - cargo doc --no-deps --document-private-items
+   - !reference [ .push_zamok, script ]
