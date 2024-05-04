@@ -65,7 +65,9 @@ impl<'dispatcher, S: LanguageServer, C: connection::Server> Dispatcher<'dispatch
         F: FnOnce(&R::Result),
         R: lsp_types::request::Request,
     {
-        let Some(ref request) = self.request else { return self; };
+        let Some(ref request) = self.request else {
+            return self;
+        };
 
         if request.method != R::METHOD {
             return self;
@@ -100,7 +102,9 @@ impl<'dispatcher, S: LanguageServer, C: connection::Server> Dispatcher<'dispatch
     /// [`handle`]: (Dispatcher::handle)
     #[coverage(off)]
     pub fn handle_fallthrough(&self, error_response: Error) {
-        let Some(ref request) = self.request else { return; };
+        let Some(ref request) = self.request else {
+            return;
+        };
 
         warn!("{} on {}", error_response.message, request.method);
 

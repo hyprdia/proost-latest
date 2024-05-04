@@ -56,7 +56,9 @@ impl<'dispatcher, S: LanguageServer> Dispatcher<'dispatcher, S> {
         C: FnOnce(),
         N: lsp_types::notification::Notification,
     {
-        let Some(ref notification) = self.notification else { return self; };
+        let Some(ref notification) = self.notification else {
+            return self;
+        };
 
         if notification.method != N::METHOD {
             return self;
@@ -81,7 +83,9 @@ impl<'dispatcher, S: LanguageServer> Dispatcher<'dispatcher, S> {
     /// [`handle`]: (Dispatcher::handle)
     #[coverage(off)]
     pub fn handle_fallthrough(&self, error_message: &str) {
-        let Some(ref notification) = self.notification else { return; };
+        let Some(ref notification) = self.notification else {
+            return;
+        };
 
         warn!("{error_message} on {}", notification.method);
     }

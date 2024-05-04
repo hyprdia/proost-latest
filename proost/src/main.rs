@@ -44,7 +44,7 @@
     clippy::std_instead_of_core,
     clippy::string_slice,
     clippy::unreachable,
-    clippy::wildcard_enum_match_arm,
+    clippy::wildcard_enum_match_arm
 )]
 #![cfg_attr(
     test,
