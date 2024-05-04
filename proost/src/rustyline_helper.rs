@@ -120,7 +120,7 @@ impl Highlighter for RustyLineHelper {
         Owned(format!("{}", hint.bright_black()))
     }
 
-    fn highlight_char(&self, _line: &str, _pos: usize) -> bool {
+    fn highlight_char(&self, _line: &str, _pos: usize, _forced: bool) -> bool {
         self.color
     }
 

@@ -25,6 +25,8 @@
     clippy::exhaustive_structs,
     clippy::implicit_return,
     clippy::indexing_slicing,
+    clippy::let_underscore_must_use,
+    clippy::let_underscore_untyped,
     clippy::match_same_arms,
     clippy::match_wildcard_for_single_variants,
     clippy::min_ident_chars,
@@ -134,7 +136,7 @@ fn main() -> Result<'static, 'static, ()> {
             let readline = rl.readline("\u{00BB} ");
             match readline {
                 Ok(line) if is_command(&line) => {
-                    rl.add_history_entry(line.as_str());
+                    let _ = rl.add_history_entry(line.as_str());
 
                     match command::parse::line(line.as_str()) {
                         Ok(command) => display(evaluator.process_line(arena, &command), true),
