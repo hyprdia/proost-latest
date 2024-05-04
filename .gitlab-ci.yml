@@ -4,7 +4,7 @@
 stages: [ nix-cache, lint, build, tests, docs ]
 
 variables:
-  DEPENDENCIES: ".#proost.inputDerivation"
+  DEPENDENCIES: ".#proost.cargoArtifacts nixpkgs#jq"
   NIX_STORE_ARTIFACTS_PATH: ".ci_nix_artifacts"
   NIX_STORE_CACHE_PATH: ".ci_nix_cache"
 

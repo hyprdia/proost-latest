@@ -3,33 +3,48 @@
     flake-utils.url = "github:numtide/flake-utils";
     nixpkgs.url = "nixpkgs/nixos-23.11";
 
-    rust-overlay = {
-      url = "github:oxalica/rust-overlay";
-      inputs = {
-        flake-utils.follows = "flake-utils";
-        nixpkgs.follows = "nixpkgs";
-      };
+    crane = {
+      url = "github:ipetkov/crane";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    fenix = {
+      url = "github:nix-community/fenix";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
-  outputs = { self, flake-utils, rust-overlay, nixpkgs }:
-    flake-utils.lib.eachDefaultSystem (system:
-      let
-        overlays = [ (import rust-overlay) ];
-        pkgs = import nixpkgs { inherit overlays system; };
-        rust = pkgs.rust-bin.nightly.latest;
-      in rec {
-        packages = {
-          default = packages.proost;
+  outputs = {
+    self,
+    crane,
+    fenix,
+    flake-utils,
+    nixpkgs,
+  }:
+    flake-utils.lib.eachDefaultSystem (system: let
+      overlays = [fenix.overlays.default];
+      pkgs = import nixpkgs {inherit overlays system;};
 
-          proost = pkgs.rustPlatform.buildRustPackage {
-            pname = "proost";
-            version = "0.1.0";
+      toolchain = pkgs.fenix.fromToolchainFile {
+        file = ./rust-toolchain.toml;
+        sha256 = "sha256-6lRcCTSUmWOh0GheLMTZkY7JC273pWLp2s98Bb2REJQ=";
+      };
+      rust = (crane.mkLib pkgs).overrideToolchain toolchain;
+    in rec {
+      packages = {
+        default = packages.proost;
 
-            nativeBuildInputs = [ rust.minimal ];
+        proost = let
+          src = ./.;
+          pname = "proost";
+          version = "0.3.0";
 
-            src = ./.;
-            cargoLock.lockFile = ./Cargo.lock;
+          cargoArtifacts = rust.buildDepsOnly {
+            inherit pname src version;
+          };
+        in
+          rust.buildPackage {
+            inherit cargoArtifacts pname src version;
 
             meta = with pkgs.lib; {
               description = "A simple proof assistant written in Rust";
@@ -37,16 +52,13 @@
               license = licenses.gpl3;
             };
           };
-        };
+      };
 
-        devShells.default = let
-          rust-dev = rust.default.override { extensions = [ "llvm-tools-preview" "rust-src" "rust-analyzer" ]; };
-        in pkgs.mkShell {
-          inputsFrom = with packages; [ proost ];
+      devShells.default = pkgs.mkShell {
+        inputsFrom = with packages; [proost];
+        packages = with pkgs; [cargo-deny cargo-llvm-cov];
+      };
 
-          packages = with pkgs; [ cargo-deny cargo-llvm-cov rust-dev ];
-        };
-
-        formatter = pkgs.alejandra;
-      });
+      formatter = pkgs.alejandra;
+    });
 }
