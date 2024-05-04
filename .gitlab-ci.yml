@@ -4,7 +4,7 @@
 stages: [ nix-cache, lint, build, tests, docs ]
 
 variables:
-  DEPENDENCIES: ".#default.inputDerivation"
+  DEPENDENCIES: ".#proost.inputDerivation"
   NIX_STORE_ARTIFACTS_PATH: ".ci_nix_artifacts"
   NIX_STORE_CACHE_PATH: ".ci_nix_cache"
 
@@ -54,7 +54,6 @@ default:
    - nix path-info ${NIX_DERIVATION} | xargs -r basename -a | cut -d'-' -f1 | xargs -r printf -- "${NIX_STORE_CACHE_PATH}/%s.narinfo\0" | xargs -r0 mv -v -t "${NIX_STORE_ARTIFACTS_PATH}" || true
    - find "${NIX_STORE_ARTIFACTS_PATH}" -name "*.narinfo" -type f -print0 | xargs -r0 grep -oPh "(?<=URL:\ ).*" | xargs -r printf -- "${NIX_STORE_CACHE_PATH}/%s\0" | xargs -r0 mv -v -t ${NIX_STORE_ARTIFACTS_PATH}/nar || true
 
-
 .push_zamok:
   script:
     - eval $(ssh-agent -s)
@@ -87,23 +86,12 @@ fmt:
 build:
   stage: build
   variables:
-    NIX_DERIVATION: .#default
+    NIX_DERIVATION: .#proost
   extends: .build_to_artifacts
 
 tests:
   stage: tests
   variables:
-    CARGO_INCREMENTAL: 0
-    EXCL_ENUM_STRUCT: "^([[:space:]]*)(pub |pub(([[:alpha:]]|[[:space:]]|[:])+) )?(enum|struct) "
-    EXCL_ENUM_FN_STRUCT: "^([[:space:]]*)(pub |pub(([[:alpha:]]|[[:space:]]|[:])+) )?(enum|fn|struct) "
-    EXCL_LINE: "//!|#\\[|use|unreachable!|^\\}|${EXCL_ENUM_STRUCT}"
-    EXCL_START: "${EXCL_ENUM_STRUCT}"
-    EXCL_STOP: "^\\}"
-    EXCL_BR_LINE: "#\\[|assert(_eq)?!|(error|warn|info|debug|trace)!|^[[:space:]]*\\}(,)?$|${EXCL_ENUM_FN_STRUCT}"
-    EXCL_BR_START: "#\\[no_coverage\\]|^mod tests \\{|${EXCL_ENUM_STRUCT}"
-    EXCL_BR_STOP: "^\\}"
-    RUSTDOCFLAGS: "${RUSTFLAGS}"
-    RUSTFLAGS: "-Zprofile -Ccodegen-units=1 -Copt-level=0 -Clink-dead-code -Coverflow-checks=off -Zpanic_abort_tests -Cpanic=abort"
     ZAMOK_SOURCE: coverage
     ZAMOK_TARGET: coverage/${CI_COMMIT_REF_SLUG}
 
@@ -113,14 +101,12 @@ tests:
         coverage_format: cobertura
         path: ./coverage.xml
 
-  coverage: '/^  branches...: \d+.\d+%/'
+  coverage: '/^Branches: \d+.\d+/'
 
   script:
-    - nix develop -c cargo test
-    - nix develop -c grcov . -s . -b ./target/debug/ --branch --llvm --ignore-not-existing --excl-line "${EXCL_LINE}" --excl-start "${EXCL_START}" --excl-stop "${EXCL_STOP}" --excl-br-line "${EXCL_BR_LINE}" --excl-br-start "${EXCL_BR_START}" --excl-br-stop "${EXCL_BR_STOP}" --ignore "*cargo*" -t cobertura -o ./coverage_raw.xml &&
-        xsltproc --novalid --output ./coverage.xml ./.gitlab-cov.xsl ./coverage_raw.xml || true
-    - nix develop -c grcov . -s . -b ./target/debug/ --branch --llvm --ignore-not-existing --excl-line "${EXCL_LINE}" --excl-start "${EXCL_START}" --excl-stop "${EXCL_STOP}" --excl-br-line "${EXCL_BR_LINE}" --excl-br-start "${EXCL_BR_START}" --excl-br-stop "${EXCL_BR_STOP}" --ignore "*cargo*" -t lcov -o ./coverage.lcov &&
-        genhtml --branch --no-function-coverage --precision 2 ./coverage.lcov -o ./coverage || true
+    - nix develop -c cargo llvm-cov test
+    - nix develop -c cargo llvm-cov report --cobertura --output-path coverage.xml
+    - nix develop -c cargo llvm-cov report --json | nix run nixpkgs#jq -- -r ".data[0].totals.lines.percent" | xargs echo "Branches:"
     - !reference [ .push_zamok, script ]
 
 docs:
