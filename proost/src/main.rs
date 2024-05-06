@@ -67,8 +67,8 @@ mod rustyline_helper;
 
 use std::cmp::max;
 use std::env::current_dir;
+use std::io::IsTerminal;
 
-use atty::Stream;
 use clap::Parser;
 use colored::Colorize;
 use elaboration::location::Location;
@@ -118,7 +118,7 @@ fn main() -> Result<'static, 'static, ()> {
     }
 
     // check if we are in a terminal
-    if atty::isnt(Stream::Stdout) || atty::isnt(Stream::Stdin) {
+    if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
         return Ok(());
     }
 
