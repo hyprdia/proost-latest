@@ -5,7 +5,6 @@ stages: [ nix-cache, lint, tests, coverage, docs ]
 
 variables:
   DEPENDENCIES: ".#proost.inputDerivation nixpkgs#jq nixpkgs#rsync"
-  NIX_STORE_ARTIFACTS_PATH: ".ci_nix_artifacts"
   NIX_STORE_CACHE_PATH: ".ci_nix_cache"
 
 default:
@@ -14,7 +13,7 @@ default:
 
   before_script:
    - echo "experimental-features = nix-command flakes" >> /etc/nix/nix.conf
-   - echo "substituters = file://$(pwd)/${NIX_STORE_ARTIFACTS_PATH} file://$(pwd)/${NIX_STORE_CACHE_PATH} https://cache.nixos.org" >> /etc/nix/nix.conf
+   - echo "substituters = file://$(pwd)/${NIX_STORE_CACHE_PATH} https://cache.nixos.org" >> /etc/nix/nix.conf
    - echo "trusted-public-keys = ${NIX_CI_CACHE_PUB_KEY} cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=" >> /etc/nix/nix.conf
 
    # Since the cache is not guaranteed to be available, it is preferable to build the dependencies for each job (which is no-op if the cache is available)
@@ -37,23 +36,6 @@ default:
    - nix store sign --key-file <(echo "${NIX_CI_CACHE_PRIV_KEY}") --recursive ${NIX_DERIVATION}
    - nix copy --to "file://$(pwd)/${NIX_STORE_CACHE_PATH}" ${NIX_DERIVATION}
 
-.build_to_artifacts:
-  artifacts:
-    paths: [ "${NIX_STORE_ARTIFACTS_PATH}" ]
-    when: always
-
-  script:
-   - !reference [ .build_to_cache, script ]
-
-   # To avoid generating large `artifacts` without cluttering the `cache`, an overlay on top of the nix store must be used.
-   # So, one of the following solutions can be used:
-   #  1. Using the `local-overlay` feature, but still in RFC (https://github.com/NixOS/rfcs/pull/152)
-   #  2. Using OverlayFS, but SYS_ADMIN capability is required
-   #  3. Moving files around, which is not the best way to do
-   - mkdir -p "${NIX_STORE_ARTIFACTS_PATH}/nar"
-   - nix path-info ${NIX_DERIVATION} | xargs -r basename -a | cut -d'-' -f1 | xargs -r printf -- "${NIX_STORE_CACHE_PATH}/%s.narinfo\0" | xargs -r0 mv -v -t "${NIX_STORE_ARTIFACTS_PATH}" || true
-   - find "${NIX_STORE_ARTIFACTS_PATH}" -name "*.narinfo" -type f -print0 | xargs -r0 grep -oPh "(?<=URL:\ ).*" | xargs -r printf -- "${NIX_STORE_CACHE_PATH}/%s\0" | xargs -r0 mv -v -t ${NIX_STORE_ARTIFACTS_PATH}/nar || true
-
 .push_zamok:
   script:
     - eval $(ssh-agent -s)
@@ -71,7 +53,7 @@ nix-cache:
 clippy:
   stage: lint
   script:
-   - nix build --print-build-logs .#checks.x86_64-linux.clippy
+   - nix build --print-build-logs --offline .#checks.x86_64-linux.clippy
 
 deny:
   stage: lint
@@ -81,13 +63,12 @@ deny:
 fmt:
   stage: lint
   script:
-   - nix build --print-build-logs .#checks.x86_64-linux.fmt
+   - nix build --print-build-logs --offline .#checks.x86_64-linux.fmt
 
 tests:
   stage: tests
-  variables:
-    NIX_DERIVATION: .#proost
-  extends: .build_to_artifacts
+  script:
+   - nix build --print-build-logs --offline .#proost
 
 coverage:
   stage: coverage
@@ -99,29 +80,25 @@ coverage:
     reports:
       coverage_report:
         coverage_format: cobertura
-        path: ./coverage.xml
+        path: cobertura.xml
 
   coverage: '/^Lines: \d+.\d+/'
 
   script:
-   - nix build --print-build-logs .#checks.x86_64-linux.coverage-cobertura
-   - cp result coverage.xml
-
-   - nix build --print-build-logs .#checks.x86_64-linux.coverage-json
-   - nix run nixpkgs#jq -- -r ".data[0].totals.lines.percent" result | xargs echo "Lines:"
-
-   - nix build --print-build-logs .#checks.x86_64-linux.coverage-html
+   - nix build --print-build-logs .#checks.x86_64-linux.coverage
+   - nix run nixpkgs#jq -- -r ".data[0].totals.lines.percent" result/coverage.json | xargs echo "Lines:"
+   - cp result/cobertura.xml .
    - !reference [ .push_zamok, script ]
 
 docs:
   stage: docs
   variables:
-    ZAMOK_SOURCE: target/doc
+    ZAMOK_SOURCE: result/doc
     ZAMOK_TARGET: doc
 
   only:
     refs: [ main ]
 
   script:
-   - cargo doc --no-deps --document-private-items
+   - nix build --print-build-logs --offline .#doc
    - !reference [ .push_zamok, script ]

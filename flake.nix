@@ -32,22 +32,22 @@
             src = ./.;
             pname = "proost";
             version = "0.3.0";
+
+            env = {
+              CARGO_PROFILE = "test";
+            };
           };
 
           cargoArtifacts = rust.buildDepsOnly proost.args;
-
-          coverage = extraArgs:
-            rust.cargoLlvmCov (proost.args // {
-              cargoArtifacts = proost.cargoArtifacts;
-              cargoLlvmCovExtraArgs = extraArgs
-                + " --ignore-filename-regex nix/store";
-
-              env = { CARGO_PROFILE = ""; };
-            });
         };
       in rec {
         packages = {
           default = packages.proost;
+
+          doc = rust.cargoDoc (proost.args // {
+            cargoDenyChecks = "all";
+            cargoDocExtraArgs = "--document-private-items --no-deps";
+          });
 
           proost = rust.buildPackage (proost.args // {
             cargoArtifacts = proost.cargoArtifacts;
@@ -73,9 +73,24 @@
 
           fmt = rust.cargoFmt proost.args;
         } // pkgs.lib.optionalAttrs (pkgs.stdenv.isLinux) {
-          coverage-cobertura = proost.coverage "--cobertura --output-path $out";
-          coverage-html = proost.coverage "--html --output-dir $out";
-          coverage-json = proost.coverage "--json --output-path $out";
+          coverage = let
+            llvmCovArgs = "--ignore-filename-regex nix/store --locked --frozen --offline --profile test";
+          in rust.buildPackage (proost.args // {
+            pnameSuffix = "-coverage";
+            cargoArtifacts = proost.cargoArtifacts;
+
+            nativeBuildInputs = [ pkgs.cargo-llvm-cov ];
+
+            buildPhaseCargoCommand = ''
+              cargo llvm-cov test --workspace --no-report ${llvmCovArgs}
+              cargo llvm-cov report --html --output-dir $out ${llvmCovArgs}
+              cargo llvm-cov report --cobertura --output-path $out/cobertura.xml ${llvmCovArgs}
+              cargo llvm-cov report --json --output-path $out/coverage.json ${llvmCovArgs}
+            '';
+            installPhaseCommand = "true";
+
+            doCheck = false;
+          });
         };
 
         devShells.default = rust.devShell { checks = self.checks.${system}; };
