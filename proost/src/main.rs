@@ -160,7 +160,7 @@ pub fn display(res: ResultProcess, toggle_location: bool) {
 
         Err(err) => {
             let location = match err {
-                Error::Kernel(builder, ref err) => Some(builder.apply_trace(&err.trace)),
+                Error::Kernel(builder, ref err) => Some(builder.apply_trace(&mut err.into_iter())),
                 Error::Parser(ref err) => Some(err.location),
 
                 Error::TopLevel(evaluator::Error {

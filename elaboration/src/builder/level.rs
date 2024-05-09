@@ -92,10 +92,7 @@ impl<'build> Buildable<'build> for Builder<'build> {
             let depth = self.max_depth();
 
             if depth > UNIVERSE_LIMIT {
-                return Err(kernel::error::Error {
-                    kind: kernel::error::Kind::Level(ErrorKind::UniverseTooLarge(depth)),
-                    trace: vec![],
-                });
+                return Err(kernel::error::Error::new(kernel::error::Kind::Level(ErrorKind::UniverseTooLarge(depth))));
             }
 
             match *self {
