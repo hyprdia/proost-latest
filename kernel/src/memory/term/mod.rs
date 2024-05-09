@@ -34,6 +34,17 @@ struct Header<'arena> {
 
     /// Whether the term is *known* to be closed.
     is_certainly_closed: OnceCell<()>,
+
+    /// Whether the term's type is *known* not to be dependant.
+    ///
+    /// Non dependant is defined here as the top product body does not depend on the argument.
+    ///
+    /// For example :
+    /// - `fun (_: Prop) => False` is non-dependant
+    /// - `fun (_: Prop) => fun (x: Prop) => x` is non-dependant
+    /// - `fun (x: Prop) => x` is dependant
+    /// - `fun (x: Prop) => fun (_: Prop) => x` is dependant
+    is_certainly_non_dependant: OnceCell<()>,
 }
 
 impl<'arena> Header<'arena> {
@@ -46,6 +57,7 @@ impl<'arena> Header<'arena> {
             type_: OnceCell::new(),
             is_relevant: OnceCell::new(),
             is_certainly_closed: if is_certainly_closed { OnceCell::from(()) } else { OnceCell::new() },
+            is_certainly_non_dependant: OnceCell::new(),
         }
     }
 }
@@ -216,9 +228,23 @@ impl<'arena> Term<'arena> {
         self.0.header.is_certainly_closed.get().is_some()
     }
 
+    /// Indicates whether the term is known to be non dependant.
+    #[inline]
+    #[must_use]
+    pub fn is_certainly_non_dependant(self) -> bool {
+        self.0.header.is_certainly_non_dependant.get().is_some()
+    }
+
     /// Set the term as closed.
     pub(crate) fn set_as_closed(self) {
         self.0.header.is_certainly_closed.set(()).ok();
+        // A term closed is always non dependant.
+        self.set_as_non_dependant();
+    }
+
+    /// Set the term as closed.
+    pub(crate) fn set_as_non_dependant(self) {
+        self.0.header.is_certainly_non_dependant.set(()).ok();
     }
 }
 
