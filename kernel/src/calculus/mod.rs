@@ -2,4 +2,5 @@
 //! [dwellers](crate::memory::arena::Arena)
 
 pub mod level;
+pub mod nbe;
 pub mod term;
