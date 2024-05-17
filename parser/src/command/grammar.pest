@@ -4,12 +4,12 @@ number = @{ ASCII_DIGIT+ }
 filename = @{ !keywords ~ ( ASCII_ALPHANUMERIC | PUNCTUATION )+ }
 wildcard = @{"_"}
 string = @{!keywords ~ ASCII_ALPHA ~ ( "_" | ASCII_ALPHANUMERIC )* }
-keywords = @{ ( "fun" | "def" | "check" | "eval" | "search" | "import" | "Prop" | "Type" | "Sort" ) ~ !ASCII_ALPHANUMERIC }
+keywords = @{ ( "fun" | "def" | "let" | "in" | "check" | "eval" | "search" | "import" | "Prop" | "Type" | "Sort" ) ~ !ASCII_ALPHANUMERIC }
 eoi = _{ !ANY }
 
 
 simple_term = _{ VarDecl | Var | Prop | Type | Sort | "(" ~ Term ~ ")" }
-Term = _{ Abs | dProd | Prod | App | simple_term }
+Term = _{ Abs | dProd | Prod | App | LetIn | simple_term }
 term_prod = _{ App | Abs | dProd | simple_term }
 term_app = _{ Abs | simple_term } 
 
@@ -24,6 +24,8 @@ Abs = { ( "fun" ~ ArgsParOpt ~ "=>" ~ Term ) }
 dProd = { "(" ~ arg_par ~ ")" ~ "->" ~ Term }
 App = { term_app ~ term_app+ }
 Prod = { term_prod ~ ( "->" ~ term_prod )+ }
+
+LetIn = { "let" ~ Var ~ ":" ~ Term ~ "=" ~ Term ~ "in" ~ Term }
 
 Prop = { "Prop" }
 Type = { "Type" ~ univ? }

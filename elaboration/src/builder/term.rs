@@ -64,6 +64,9 @@ pub enum Payload<'build> {
     #[display(fmt = "\u{003BB} {_0}: {_1} \u{02192} {_2}")]
     Abs(&'build str, Box<Builder<'build>>, Box<Builder<'build>>),
 
+    #[display(fmt = "\u{003BB} let {_0}: {_1} = {_2} in {_3}")]
+    LetIn(&'build str, Box<Builder<'build>>, Box<Builder<'build>>, Box<Builder<'build>>),
+
     #[display(fmt = "\u{03A0} {_0}: {_1} \u{02192} {_2}")]
     Prod(&'build str, Box<Builder<'build>>, Box<Builder<'build>>),
 
@@ -73,18 +76,30 @@ pub enum Payload<'build> {
 impl<'build> Traceable<Location> for Builder<'build> {
     #[inline]
     fn apply_trace(&self, trace: &[Trace]) -> Location {
-        let builder = trace.iter().rev().fold(self, |builder, trace| match (trace, &builder.payload) {
-            (Trace::Left, Payload::App(lhs, _)) => lhs,
-            (Trace::Right, Payload::App(_, rhs)) => rhs,
+        let mut builder = self;
+        let mut trace_iterator = trace.iter().rev();
 
-            (Trace::Left, Payload::Abs(_, lhs, _)) => lhs,
-            (Trace::Right, Payload::Abs(_, _, rhs)) => rhs,
+        while let Some(current_trace) = trace_iterator.next() {
+            builder = match (current_trace, &builder.payload) {
+                (Trace::Left, Payload::App(lhs, _)) => lhs,
+                (Trace::Right, Payload::App(_, rhs)) => rhs,
 
-            (Trace::Left, Payload::Prod(_, lhs, _)) => lhs,
-            (Trace::Right, Payload::Prod(_, _, rhs)) => rhs,
+                (Trace::Left, Payload::Abs(_, lhs, _)) => lhs,
+                (Trace::Right, Payload::Abs(_, _, rhs)) => rhs,
 
-            _ => unreachable!("invalid trace"),
-        });
+                (Trace::Left, Payload::Prod(_, lhs, _)) => lhs,
+                (Trace::Right, Payload::Prod(_, _, rhs)) => rhs,
+
+                (Trace::Left, Payload::LetIn(_, ty, _, body)) => match trace_iterator.next() {
+                    Some(Trace::Left) => ty,
+                    Some(Trace::Right) => body,
+                    None => unreachable!("invalid trace"),
+                },
+                (Trace::Right, Payload::LetIn(_, _, rhs, _)) => rhs,
+
+                _ => unreachable!("invalid trace"),
+            }
+        }
 
         builder.location
     }
@@ -118,6 +133,9 @@ impl<'build> Buildable<'build> for Builder<'build> {
             Payload::Sort(ref level) => sort(level.as_closure())(arena, env, lvl_env, depth),
             Payload::App(ref l, ref r) => app(l.as_closure(), r.as_closure())(arena, env, lvl_env, depth),
             Payload::Abs(s, ref arg, ref body) => abs(s, arg.as_closure(), body.as_closure())(arena, env, lvl_env, depth),
+            Payload::LetIn(s, ref typ, ref def, ref body) => {
+                app(abs(s, typ.as_closure(), body.as_closure()), def.as_closure())(arena, env, lvl_env, depth)
+            },
             Payload::Prod(s, ref arg, ref body) => prod(s, arg.as_closure(), body.as_closure())(arena, env, lvl_env, depth),
             Payload::Decl(ref decl_builder) => decl(decl_builder.as_closure())(arena, env, lvl_env, depth),
         }
